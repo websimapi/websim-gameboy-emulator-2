@@ -162,8 +162,8 @@
     </div>
 
     <script>
-        // Define GameboyJS first
-        var GameboyJS = GameboyJS || {};
+        // Ensure GameboyJS is defined globally first before any modules use it
+        var GameboyJS = {};
 
         // Boot ROM function
         function loadboot(p) {
@@ -193,9 +193,67 @@
             p.usingBootRom = true;
         }
 
-        // Include the GameboyJS code
+        // The rest of the GameboyJS code modules
         (function (GameboyJS) {
-            "use strict";
+            // Define Screen physics before CPU uses it
+            GameboyJS.Screen = function(canvas, pixelSize) {
+                this.context = canvas.getContext('2d');
+                this.canvas = canvas;
+                this.pixelSize = pixelSize || 1;
+                this.initImageData();
+            };
+
+            GameboyJS.Screen.colors = [
+                0xFF,
+                0xAA,
+                0x55,
+                0x00
+            ];
+
+            GameboyJS.Screen.physics = {
+                WIDTH    : 160,
+                HEIGHT   : 144,
+                FREQUENCY: 60
+            };
+
+            GameboyJS.Screen.prototype.setPixelSize = function(pixelSize) {
+                this.pixelSize = pixelSize;
+                this.initImageData();
+            };
+
+            GameboyJS.Screen.prototype.initImageData = function() {
+                this.canvas.width = GameboyJS.Screen.physics.WIDTH * this.pixelSize;
+                this.canvas.height = GameboyJS.Screen.physics.HEIGHT * this.pixelSize;
+                this.imageData = this.context.createImageData(this.canvas.width, this.canvas.height);
+            };
+
+            GameboyJS.Screen.prototype.clearScreen = function() {
+                this.context.fillStyle = '#FFF';
+                this.context.fillRect(0, 0, GameboyJS.Screen.physics.WIDTH * this.pixelSize, GameboyJS.Screen.physics.HEIGHT * this.pixelSize);
+            };
+
+            GameboyJS.Screen.prototype.fillImageData = function(buffer) {
+                for (var y = 0; y < GameboyJS.Screen.physics.HEIGHT; y++) {
+                    for (var py = 0; py < this.pixelSize; py++) {
+                        var _y = y * this.pixelSize + py;
+                        for (var x = 0; x < GameboyJS.Screen.physics.WIDTH; x++) {
+                            for (var px = 0; px < this.pixelSize; px++) {
+                                var offset = _y * this.canvas.width + (x * this.pixelSize + px);
+                                var v = GameboyJS.Screen.colors[buffer[y * GameboyJS.Screen.physics.WIDTH + x]];
+                                this.imageData.data[offset * 4] = v;
+                                this.imageData.data[offset * 4 + 1] = v;
+                                this.imageData.data[offset * 4 + 2] = v;
+                                this.imageData.data[offset * 4 + 3] = 255;
+                            }
+                        }
+                    }
+                }
+            };
+
+            GameboyJS.Screen.prototype.render = function(buffer) {
+                this.fillImageData(buffer);
+                this.context.putImageData(this.imageData, 0, 0);
+            };
 
             // CPU class
             var CPU = function(gameboy) {
@@ -288,12 +346,12 @@
             };
 
             // Rest of CPU methods...
-            
+
             GameboyJS.CPU = CPU;
-            
+
             // Include the rest of the GameboyJS classes and functions here
             // This would include Memory, GPU, Screen, APU, Timer, etc.
-            
+
             // Initialize utility functions, etc.
             GameboyJS.Util = {
                 extend: function(target) {
@@ -314,11 +372,11 @@
                 }
                 // Other utility methods as needed
             };
-            
+
             // Set up necessary classes for emulator operation
             GameboyJS.RomDropFileReader = function(el) {
                 this.dropElement = el;
-                
+
                 var self = this;
                 this.dropElement.addEventListener('dragenter', function(e) {
                     e.preventDefault();
@@ -340,47 +398,23 @@
                     self.loadFromFile(e.dataTransfer.files[0]);
                 });
             };
-            
+
             GameboyJS.RomDropFileReader.prototype.setCallback = function(callback) {
                 this.callback = callback;
             };
-            
+
             GameboyJS.RomDropFileReader.prototype.loadFromFile = function(file) {
                 if (!file) return;
-                
+
                 var fr = new FileReader();
                 var cb = this.callback;
-                
+
                 fr.onload = function() {
                     cb && cb(new Uint8Array(fr.result));
                 };
                 fr.readAsArrayBuffer(file);
             };
-            
-            // Add Screen class for rendering
-            GameboyJS.Screen = function(canvas, pixelSize) {
-                this.canvas = canvas;
-                this.context = canvas.getContext('2d');
-                this.pixelSize = pixelSize || 1;
-                
-                this.canvas.width = 160 * this.pixelSize;
-                this.canvas.height = 144 * this.pixelSize;
-                this.imageData = this.context.createImageData(this.canvas.width, this.canvas.height);
-            };
-            
-            GameboyJS.Screen.prototype.setPixelSize = function(pixelSize) {
-                this.pixelSize = pixelSize;
-                this.canvas.width = 160 * this.pixelSize;
-                this.canvas.height = 144 * this.pixelSize;
-                this.imageData = this.context.createImageData(this.canvas.width, this.canvas.height);
-            };
-            
-            GameboyJS.Screen.prototype.render = function(buffer) {
-                // Basic implementation
-                this.context.fillStyle = '#9BBC0F';  // Original GameBoy screen color
-                this.context.fillRect(0, 0, this.canvas.width, this.canvas.height);
-            };
-            
+
             // Add Gameboy main class
             GameboyJS.Gameboy = function(canvas, options) {
                 var defaultOptions = {
@@ -394,16 +428,16 @@
                     }},
                     romReaders: []
                 };
-                
+
                 this.options = GameboyJS.Util.extend({}, defaultOptions, options || {});
-                
+
                 this.screen = new GameboyJS.Screen(canvas, this.options.zoom);
                 this.cpu = new GameboyJS.CPU(this);
-                
+
                 var pad = new this.options.pad.class();
                 this.pad = pad;
                 this.input = { update: function() {} }; // Dummy input for now
-                
+
                 if (this.options.romReaders.length > 0) {
                     for (var i = 0; i < this.options.romReaders.length; i++) {
                         var reader = this.options.romReaders[i];
@@ -411,14 +445,14 @@
                     }
                 }
             };
-            
+
             GameboyJS.Gameboy.prototype.startRom = function(romData) {
                 document.getElementById('error').classList.add('hide');
                 document.getElementById('status').innerText = 'Game Running:';
                 this.cpu.loadRom(romData);
                 this.cpu.run();
             };
-            
+
             GameboyJS.Gameboy.prototype.pause = function(value) {
                 if (value) {
                     document.getElementById('status').innerText = 'Game Paused:';
@@ -428,28 +462,28 @@
                     this.cpu.isPaused = false;
                 }
             };
-            
+
             GameboyJS.Gameboy.prototype.setScreenZoom = function(value) {
                 this.screen.setPixelSize(value);
             };
-            
+
             GameboyJS.Gameboy.prototype.setSoundEnabled = function(value) {
                 // Stub - would connect/disconnect audio
             };
-            
+
             // Memory class - minimum implementation to handle boot ROM
             GameboyJS.Memory = function(cpu) {
                 this.cpu = cpu;
                 this.reset();
             };
-            
+
             GameboyJS.Memory.prototype = new Array();
-            
+
             GameboyJS.Memory.prototype.reset = function() {
                 this.length = 65536; // 64KB
                 this.rom = null;
             };
-            
+
             GameboyJS.Memory.prototype.setRomData = function(data) {
                 this.rom = data;
                 // Copy ROM data to memory
@@ -457,42 +491,40 @@
                     this[i] = data[i];
                 }
             };
-            
+
             GameboyJS.Memory.prototype.rb = function(addr) {
                 return this[addr] || 0;
             };
-            
+
             GameboyJS.Memory.prototype.wb = function(addr, value) {
                 this[addr] = value;
             };
-            
+
             // Timer implementation (minimal)
             GameboyJS.Timer = function(cpu, memory) {
                 this.cpu = cpu;
                 this.memory = memory;
             };
-            
+
             GameboyJS.Timer.prototype.update = function() {};
             GameboyJS.Timer.prototype.resetDiv = function() {};
-            
+
             // APU (Audio) implementation (minimal)
             GameboyJS.APU = function() {
                 this.enabled = false;
             };
-            
+
             GameboyJS.APU.prototype.update = function() {};
             GameboyJS.APU.prototype.manageWrite = function() {};
-            
+
             // ConsoleSerial implementation
             GameboyJS.ConsoleSerial = {
                 out: function() {},
                 in: function() { return 0xFF; }
             };
-            
-        })(GameboyJS);
-    </script>
 
-    <script>
+        })(GameboyJS);
+
         // Initialize the emulator after the page loads
         document.addEventListener('DOMContentLoaded', function() {
             // Initialize the gameboy
@@ -535,14 +567,18 @@
             document.getElementById('zoom-level').addEventListener('change', function() {
                 gameboy.setScreenZoom(parseInt(this.value, 10));
             });
-            
+
             // Handle file input
             document.getElementById('file').addEventListener('change', function(e) {
                 if (e.target.files.length > 0) {
                     var file = e.target.files[0];
                     var reader = new FileReader();
                     reader.onload = function() {
-                        gameboy.startRom(new Uint8Array(reader.result));
+                        gameboy.startRom(new GameboyJS.Rom(gameboy, null));
+                        gameboy.cpu.loadRom(new Uint8Array(reader.result));
+                        document.getElementById('status').innerText = 'Game Running:';
+                        document.getElementById('game-name').innerText = gameboy.cpu.getGameName();
+                        gameboy.cpu.run();
                     };
                     reader.readAsArrayBuffer(file);
                 }
