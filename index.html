@@ -449,7 +449,7 @@
             GameboyJS.Gameboy.prototype.startRom = function(romData) {
                 document.getElementById('error').classList.add('hide');
                 document.getElementById('status').innerText = 'Game Running:';
-                this.cpu.loadRom(romData);
+                this.cpu.loadRom(romData.data);
                 this.cpu.run();
             };
 
@@ -574,11 +574,12 @@
                     var file = e.target.files[0];
                     var reader = new FileReader();
                     reader.onload = function() {
-                        gameboy.startRom(new GameboyJS.Rom(gameboy, null));
-                        gameboy.cpu.loadRom(new Uint8Array(reader.result));
-                        document.getElementById('status').innerText = 'Game Running:';
+                        // Create a simple rom object with data property
+                        var romData = new Uint8Array(reader.result);
+                        var rom = { data: romData };
+                        // Use the provided startRom method
+                        gameboy.startRom(rom);
                         document.getElementById('game-name').innerText = gameboy.cpu.getGameName();
-                        gameboy.cpu.run();
                     };
                     reader.readAsArrayBuffer(file);
                 }
